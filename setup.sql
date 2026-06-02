@@ -33,3 +33,8 @@ CREATE TABLE IF NOT EXISTS seances (
 ALTER TABLE clients DISABLE ROW LEVEL SECURITY;
 ALTER TABLE cartes DISABLE ROW LEVEL SECURITY;
 ALTER TABLE seances DISABLE ROW LEVEL SECURITY;
+
+-- Accorder les permissions au rôle public
+GRANT ALL ON TABLE clients TO anon, authenticated;
+GRANT ALL ON TABLE cartes  TO anon, authenticated;
+GRANT ALL ON TABLE seances TO anon, authenticated;
