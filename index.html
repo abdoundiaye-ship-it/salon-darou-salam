@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Salon Darou Salam — Abonnements</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root {
+      --noir: #111111;
+      --bleu: #1d4ed8;
+      --beige: #fdf6f0;
+      --beige-bord: #ddd0c8;
+      --vert: #15803d;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      background: #ececec;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      min-height: 100vh;
+      margin: 0;
+    }
+
+    /* ===== VUES ===== */
+    .vue { display: none; }
+    .vue.active { display: block; }
+
+    /* ===== EN-TÊTE APP ===== */
+    .app-entete {
+      background: var(--noir);
+      color: white;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 200;
+    }
+    .app-entete-titre { font-weight: 900; letter-spacing: 2px; font-size: 0.88rem; text-transform: uppercase; }
+    .app-entete-sous { font-size: 0.68rem; color: #999; letter-spacing: 1px; }
+
+    /* ===== LISTE CLIENTS ===== */
+    .client-item {
+      background: white;
+      border-radius: 8px;
+      padding: 13px 14px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.08);
+      transition: transform 0.12s, box-shadow 0.12s;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .client-item:active { transform: scale(0.98); box-shadow: none; }
+    .client-nom { font-weight: 700; font-size: 0.95rem; color: #111; }
+    .client-tel { font-size: 0.82rem; color: #666; margin-top: 2px; }
+
+    .badge-seances {
+      background: var(--bleu);
+      color: white;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .badge-seances.complet { background: var(--vert); }
+
+    /* ===== CARTE D'ABONNEMENT ===== */
+    .carte {
+      max-width: 680px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 2px 16px rgba(0,0,0,0.13);
+    }
+
+    .carte-entete {
+      background: var(--noir);
+      color: white;
+      text-align: center;
+      padding: 14px 12px 10px;
+    }
+    .carte-entete-titre {
+      font-size: 1.1rem;
+      font-weight: 900;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin: 0;
+      line-height: 1.2;
+    }
+    .carte-entete-adresse {
+      font-size: 0.68rem;
+      letter-spacing: 2px;
+      color: #bbb;
+      margin: 5px 0 0;
+    }
+
+    .carte-badge {
+      background: var(--bleu);
+      text-align: center;
+      padding: 7px 10px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: white;
+      letter-spacing: 3px;
+    }
+    .carte-badge.archivee { background: var(--vert); }
+
+    .carte-corps { padding: 16px; }
+
+    .carte-client-ligne {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .carte-champ {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 130px;
+    }
+    .carte-champ-label {
+      font-weight: 800;
+      font-size: 0.78rem;
+      color: #222;
+      flex-shrink: 0;
+    }
+    .carte-champ-val {
+      background: var(--beige);
+      border: 1px solid var(--beige-bord);
+      padding: 5px 10px;
+      border-radius: 3px;
+      flex: 1;
+      font-size: 0.88rem;
+      min-width: 0;
+    }
+
+    .seances-titre {
+      font-size: 0.75rem;
+      font-weight: 900;
+      letter-spacing: 2px;
+      border-bottom: 1.5px solid #222;
+      padding-bottom: 5px;
+      margin-bottom: 10px;
+      color: #222;
+    }
+
+    .seances-colonnes {
+      display: flex;
+      gap: 10px;
+    }
+    .seances-col { flex: 1; min-width: 0; }
+
+    .seance-ligne {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 0;
+      border-bottom: 1px solid #f2f2f2;
+    }
+
+    .seance-case {
+      width: 19px;
+      height: 19px;
+      border: 1.5px solid #888;
+      border-radius: 2px;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: white;
+      transition: background 0.15s, border-color 0.15s;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      font-size: 12px;
+      font-weight: 900;
+      color: white;
+    }
+    .seance-case.cochee {
+      background: var(--noir);
+      border-color: var(--noir);
+    }
+    .seance-case.inactive { cursor: default; }
+
+    .seance-num {
+      font-weight: 700;
+      font-size: 0.72rem;
+      white-space: nowrap;
+      min-width: 54px;
+      flex-shrink: 0;
+    }
+    .seance-date-lbl {
+      font-size: 0.68rem;
+      color: #999;
+      flex-shrink: 0;
+    }
+    .seance-date-val {
+      font-size: 0.7rem;
+      background: var(--beige);
+      border-bottom: 1px solid var(--beige-bord);
+      padding: 1px 4px;
+      flex: 1;
+      min-width: 0;
+      color: #444;
+    }
+
+    .carte-pied {
+      background: var(--noir);
+      color: white;
+      padding: 9px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .carte-pied-label { font-size: 0.72rem; color: #aaa; letter-spacing: 1px; }
+    .carte-pied-tel { font-weight: 900; letter-spacing: 2px; font-size: 0.92rem; }
+
+    /* ===== PROGRESSION ===== */
+    .progression-section {
+      max-width: 680px;
+      margin: 0 auto 12px;
+    }
+
+    /* ===== MODALS ===== */
+    .modal-header { background: var(--noir); color: white; }
+    .modal-header .btn-close { filter: invert(1); }
+
+    /* ===== TOAST ===== */
+    #toast-zone {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      width: 90%;
+      max-width: 340px;
+      pointer-events: none;
+    }
+    .toast-bulle {
+      background: #222;
+      color: white;
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      text-align: center;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+      animation: monter 0.2s ease;
+    }
+    .toast-bulle.success { background: var(--vert); }
+    .toast-bulle.warning { background: #b45309; }
+    .toast-bulle.danger  { background: #b91c1c; }
+    @keyframes monter {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ===== ÉTATS ===== */
+    .etat-vide {
+      text-align: center;
+      padding: 60px 20px;
+      color: #bbb;
+    }
+    .etat-vide-icone { font-size: 2.8rem; margin-bottom: 10px; }
+    .etat-vide-texte { font-size: 0.92rem; }
+    .etat-vide-sous   { font-size: 0.8rem; margin-top: 4px; }
+
+    .chargement { text-align: center; padding: 48px 20px; color: #aaa; font-size: 0.9rem; }
+
+    /* ===== RESPONSIVE ===== */
+    @media (max-width: 500px) {
+      .seances-colonnes { flex-direction: column; }
+      .carte-entete-titre { font-size: 0.95rem; letter-spacing: 2px; }
+    }
+
+    /* bouton discret */
+    .btn-retour {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.4);
+      color: white;
+      font-size: 0.82rem;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .btn-retour:hover { background: rgba(255,255,255,0.1); }
+
+    .btn-histo {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.4);
+      color: white;
+      font-size: 0.78rem;
+      padding: 4px 9px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .btn-histo:hover { background: rgba(255,255,255,0.1); }
+
+    .btn-nouveau {
+      background: var(--bleu);
+      border: none;
+      color: white;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .btn-nouveau:hover { background: #1e40af; }
+
+    .separateur-histo {
+      font-size: 0.72rem;
+      color: #aaa;
+      text-align: center;
+      margin-bottom: 12px;
+      letter-spacing: 1px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ZONE TOAST -->
+<div id="toast-zone"></div>
+
+<!-- ================================================================
+     VUE : ACCUEIL
+================================================================ -->
+<div id="vue-accueil" class="vue active">
+  <div class="app-entete">
+    <div>
+      <div class="app-entete-titre">Salon Darou Salam</div>
+      <div class="app-entete-sous">GESTION DES ABONNEMENTS</div>
+    </div>
+    <button class="btn-nouveau" onclick="ouvrirModalNouveauClient()">+ Nouveau client</button>
+  </div>
+  <div class="container-fluid p-3" style="max-width:720px;">
+    <input type="search" class="form-control mb-3" id="champ-recherche"
+           placeholder="Rechercher par nom ou téléphone…"
+           oninput="filtrerClients(this.value)">
+    <div id="liste-clients"><div class="chargement">Chargement…</div></div>
+  </div>
+</div>
+
+<!-- ================================================================
+     VUE : CARTE
+================================================================ -->
+<div id="vue-carte" class="vue">
+  <div class="app-entete">
+    <button class="btn-retour" onclick="allerAccueil()">← Retour</button>
+    <div class="app-entete-titre">Abonnement</div>
+    <button class="btn-histo" onclick="allerHistorique()">Historique</button>
+  </div>
+  <div class="container-fluid p-3" style="max-width:720px;">
+
+    <!-- Barre de progression -->
+    <div class="progression-section">
+      <div class="d-flex justify-content-between mb-1">
+        <small class="fw-bold" id="lbl-progression">0 / 20 séances</small>
+        <small class="text-muted" id="lbl-num-carte"></small>
+      </div>
+      <div class="progress" style="height:7px;border-radius:4px;">
+        <div class="progress-bar" id="barre-progression"
+             style="width:0%;background:var(--bleu);transition:width 0.4s;"></div>
+      </div>
+    </div>
+
+    <!-- Carte visuelle -->
+    <div class="carte">
+      <div class="carte-entete">
+        <div class="carte-entete-titre">Salon de Coiffure Darou Salam</div>
+        <div class="carte-entete-adresse">8 POINT E — RUE DE DIOURBEL</div>
+      </div>
+      <div class="carte-badge">CARTE D'ABONNEMENT</div>
+      <div class="carte-corps">
+        <div class="carte-client-ligne">
+          <div class="carte-champ">
+            <span class="carte-champ-label">NOM</span>
+            <div class="carte-champ-val" id="aff-nom"></div>
+          </div>
+          <div class="carte-champ">
+            <span class="carte-champ-label">TÉL</span>
+            <div class="carte-champ-val" id="aff-tel"></div>
+          </div>
+        </div>
+        <div class="seances-titre">SUIVI DES SÉANCES</div>
+        <div class="seances-colonnes">
+          <div class="seances-col" id="col-gauche"></div>
+          <div class="seances-col" id="col-droite"></div>
+        </div>
+      </div>
+      <div class="carte-pied">
+        <span class="carte-pied-label">RÉSERVATIONS</span>
+        <span class="carte-pied-tel">&#128222;&nbsp; 77 249 37 23</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ================================================================
+     VUE : HISTORIQUE
+================================================================ -->
+<div id="vue-historique" class="vue">
+  <div class="app-entete">
+    <button class="btn-retour" onclick="retourVersCarte()">← Retour</button>
+    <div class="app-entete-titre">Historique</div>
+    <div style="width:70px;"></div>
+  </div>
+  <div class="container-fluid p-3" style="max-width:720px;">
+    <div id="contenu-historique"><div class="chargement">Chargement…</div></div>
+  </div>
+</div>
+
+<!-- ================================================================
+     MODALE : NOUVEAU CLIENT
+================================================================ -->
+<div class="modal fade" id="modal-nouveau-client" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Nouveau client</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label fw-bold">Nom complet <span class="text-danger">*</span></label>
+          <input type="text" class="form-control" id="inp-nom"
+                 placeholder="Ex : Moussa Diallo" autocomplete="off">
+        </div>
+        <div class="mb-1">
+          <label class="form-label fw-bold">Téléphone <span class="text-danger">*</span></label>
+          <input type="tel" class="form-control" id="inp-tel"
+                 placeholder="Ex : 77 249 37 23" autocomplete="off">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-primary fw-bold" onclick="creerClient()">
+          Créer la carte
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================
+     MODALE : DATE DE SÉANCE
+================================================================ -->
+<div class="modal fade" id="modal-seance" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modal-seance-titre">Enregistrer la séance</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label fw-bold">Date de la séance</label>
+        <input type="date" class="form-control" id="inp-date-seance">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-primary fw-bold" onclick="validerSeance()">
+          ✓ Confirmer
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================
+     MODALE : CARTE COMPLÈTE
+================================================================ -->
+<div class="modal fade" id="modal-complete" tabindex="-1"
+     data-bs-backdrop="static" data-bs-keyboard="false">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0">
+      <div class="modal-header" style="background:var(--vert);">
+        <h5 class="modal-title text-white fw-bold">Abonnement terminé !</h5>
+      </div>
+      <div class="modal-body text-center py-4">
+        <div style="font-size:3rem;">✂️</div>
+        <h5 class="mt-3 mb-1">20 / 20 séances effectuées</h5>
+        <p class="text-muted mb-0">
+          Cette carte a été archivée automatiquement.<br>
+          Une nouvelle carte a été créée pour ce client.
+        </p>
+      </div>
+      <div class="modal-footer justify-content-center">
+        <button type="button" class="btn btn-primary fw-bold px-4"
+                data-bs-dismiss="modal">
+          Voir la nouvelle carte →
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ================================================================
+//  CONFIG SUPABASE
+// ================================================================
+const { createClient } = supabase;
+const db = createClient(
+  'https://rgvsgfheqelbwqttqgsl.supabase.co',
+  'sb_publishable_IhgReeOI3eXNe9mr2XC5sA_-NrYCzSs'
+);
+
+// ================================================================
+//  ÉTAT
+// ================================================================
+let clientCourant   = null;
+let carteCourante   = null;
+let seanceEnAttente = null;   // { id, numero }
+let tousLesClients  = [];
+let nouvelleCarteApresArchive = null;
+
+// ================================================================
+//  INITIALISATION
+// ================================================================
+document.addEventListener('DOMContentLoaded', chargerClients);
+
+// ================================================================
+//  ACCUEIL — CHARGEMENT & RECHERCHE
+// ================================================================
+async function chargerClients() {
+  const { data, error } = await db
+    .from('clients')
+    .select('id, nom, telephone, cartes(id, statut, seances(effectuee))')
+    .order('nom');
+
+  if (error) {
+    afficherToast('Impossible de se connecter à la base de données', 'danger');
+    document.getElementById('liste-clients').innerHTML =
+      '<div class="chargement">Erreur de connexion — vérifiez votre connexion internet.</div>';
+    return;
+  }
+
+  tousLesClients = data || [];
+  afficherListeClients(tousLesClients);
+}
+
+function afficherListeClients(clients) {
+  const el = document.getElementById('liste-clients');
+  el.innerHTML = '';
+
+  if (!clients.length) {
+    el.innerHTML = `
+      <div class="etat-vide">
+        <div class="etat-vide-icone">✂️</div>
+        <div class="etat-vide-texte">Aucun client trouvé</div>
+        <div class="etat-vide-sous">Créez votre premier client avec "+ Nouveau client"</div>
+      </div>`;
+    return;
+  }
+
+  clients.forEach(c => {
+    const carteActive = (c.cartes || []).find(ca => ca.statut === 'active');
+    const nbFaites = carteActive
+      ? (carteActive.seances || []).filter(s => s.effectuee).length
+      : 0;
+    const complet = nbFaites >= 20;
+
+    const div = document.createElement('div');
+    div.className = 'client-item';
+
+    const info = document.createElement('div');
+    const nomDiv = document.createElement('div');
+    nomDiv.className = 'client-nom';
+    nomDiv.textContent = c.nom;
+    const telDiv = document.createElement('div');
+    telDiv.className = 'client-tel';
+    telDiv.textContent = c.telephone;
+    info.appendChild(nomDiv);
+    info.appendChild(telDiv);
+
+    const badge = document.createElement('span');
+    badge.className = 'badge-seances' + (complet ? ' complet' : '');
+    badge.textContent = nbFaites + ' / 20';
+
+    div.appendChild(info);
+    div.appendChild(badge);
+    div.addEventListener('click', () => ouvrirCarte(c));
+    el.appendChild(div);
+  });
+}
+
+function filtrerClients(q) {
+  if (!q.trim()) { afficherListeClients(tousLesClients); return; }
+  const terme = q.toLowerCase();
+  afficherListeClients(tousLesClients.filter(c =>
+    c.nom.toLowerCase().includes(terme) ||
+    c.telephone.replace(/\s/g, '').includes(terme.replace(/\s/g, ''))
+  ));
+}
+
+// ================================================================
+//  NOUVEAU CLIENT
+// ================================================================
+function ouvrirModalNouveauClient() {
+  document.getElementById('inp-nom').value = '';
+  document.getElementById('inp-tel').value = '';
+  new bootstrap.Modal(document.getElementById('modal-nouveau-client')).show();
+}
+
+async function creerClient() {
+  const nom = document.getElementById('inp-nom').value.trim();
+  const tel = document.getElementById('inp-tel').value.trim();
+  if (!nom || !tel) { afficherToast('Veuillez renseigner le nom et le téléphone', 'warning'); return; }
+
+  const { data: client, error } = await db
+    .from('clients')
+    .insert({ nom, telephone: tel })
+    .select().single();
+
+  if (error) { afficherToast('Erreur lors de la création du client', 'danger'); return; }
+
+  const carte = await creerNouvelleCarte(client.id, 1);
+  if (!carte) return;
+
+  bootstrap.Modal.getInstance(document.getElementById('modal-nouveau-client')).hide();
+  afficherToast('Carte créée pour ' + nom, 'success');
+
+  chargerClients();          // rafraîchissement en arrière-plan
+  clientCourant = client;
+  afficherVueCarte(client, carte);
+}
+
+// ================================================================
+//  CRÉATION D'UNE CARTE (+ 20 séances vierges)
+// ================================================================
+async function creerNouvelleCarte(clientId, numero) {
+  const { data: carte, error } = await db
+    .from('cartes')
+    .insert({ client_id: clientId, numero_carte: numero, date_creation: dateISO(), statut: 'active' })
+    .select().single();
+
+  if (error) { afficherToast('Erreur lors de la création de la carte', 'danger'); return null; }
+
+  const seances = Array.from({ length: 20 }, (_, i) => ({
+    carte_id: carte.id,
+    numero_seance: i + 1,
+    effectuee: false,
+    date_seance: null
+  }));
+
+  const { data: seancesData, error: errS } = await db.from('seances').insert(seances).select();
+  if (errS) { afficherToast('Erreur lors de l\'initialisation des séances', 'danger'); return null; }
+
+  return { ...carte, seances: seancesData };
+}
+
+// ================================================================
+//  OUVERTURE D'UNE CARTE DEPUIS LA LISTE
+// ================================================================
+async function ouvrirCarte(client) {
+  clientCourant = client;
+
+  const { data: cartes, error } = await db
+    .from('cartes')
+    .select('*, seances(*)')
+    .eq('client_id', client.id)
+    .eq('statut', 'active')
+    .order('numero_carte', { ascending: false })
+    .limit(1);
+
+  if (error || !cartes?.length) {
+    afficherToast('Aucune carte active trouvée pour ce client', 'warning');
+    return;
+  }
+
+  afficherVueCarte(client, cartes[0]);
+}
+
+// ================================================================
+//  AFFICHAGE DE LA VUE CARTE
+// ================================================================
+function afficherVueCarte(client, carte) {
+  carteCourante = carte;
+  const seances = (carte.seances || []).sort((a, b) => a.numero_seance - b.numero_seance);
+  const nbFaites = seances.filter(s => s.effectuee).length;
+
+  // Progression
+  document.getElementById('lbl-progression').textContent = nbFaites + ' / 20 séances';
+  document.getElementById('lbl-num-carte').textContent = 'Carte n°' + carte.numero_carte;
+  document.getElementById('barre-progression').style.width = ((nbFaites / 20) * 100) + '%';
+
+  // Infos client
+  document.getElementById('aff-nom').textContent = client.nom;
+  document.getElementById('aff-tel').textContent = client.telephone;
+
+  // Séances
+  document.getElementById('col-gauche').innerHTML = rendreSances(seances.slice(0, 10));
+  document.getElementById('col-droite').innerHTML = rendreSances(seances.slice(10, 20));
+
+  afficherVue('carte');
+}
+
+function rendreSances(seances) {
+  return seances.map(s => {
+    const cochee = s.effectuee;
+    return `
+      <div class="seance-ligne">
+        <div class="seance-case ${cochee ? 'cochee inactive' : ''}"
+             data-id="${s.id}"
+             data-num="${s.numero_seance}">
+          ${cochee ? '✓' : ''}
+        </div>
+        <span class="seance-num">Séance ${s.numero_seance}</span>
+        <span class="seance-date-lbl">Date :</span>
+        <span class="seance-date-val">${s.date_seance ? formaterDate(s.date_seance) : ''}</span>
+      </div>`;
+  }).join('');
+}
+
+// Délégation d'événements pour les cases à cocher
+document.addEventListener('click', e => {
+  const cible = e.target.closest('.seance-case:not(.cochee)');
+  if (cible && document.getElementById('vue-carte').classList.contains('active')) {
+    ouvrirModalSeance(cible.dataset.id, parseInt(cible.dataset.num));
+  }
+});
+
+// ================================================================
+//  ENREGISTREMENT D'UNE SÉANCE
+// ================================================================
+function ouvrirModalSeance(seanceId, numero) {
+  seanceEnAttente = { id: seanceId, numero };
+  document.getElementById('modal-seance-titre').textContent = 'Séance ' + numero;
+  document.getElementById('inp-date-seance').value = dateISO();
+  new bootstrap.Modal(document.getElementById('modal-seance')).show();
+}
+
+async function validerSeance() {
+  const date = document.getElementById('inp-date-seance').value;
+  if (!date) { afficherToast('Veuillez sélectionner une date', 'warning'); return; }
+
+  const { error } = await db
+    .from('seances')
+    .update({ effectuee: true, date_seance: date })
+    .eq('id', seanceEnAttente.id);
+
+  if (error) { afficherToast('Erreur lors de l\'enregistrement', 'danger'); return; }
+
+  bootstrap.Modal.getInstance(document.getElementById('modal-seance')).hide();
+
+  // Vérifier si toutes les séances sont faites
+  const { data: seances } = await db
+    .from('seances')
+    .select('effectuee')
+    .eq('carte_id', carteCourante.id);
+
+  const nbFaites = (seances || []).filter(s => s.effectuee).length;
+
+  if (nbFaites >= 20) {
+    await archiverEtRenouveler();
+  } else {
+    // Recharger la carte
+    const { data: carteMAJ } = await db
+      .from('cartes')
+      .select('*, seances(*)')
+      .eq('id', carteCourante.id)
+      .single();
+    if (carteMAJ) afficherVueCarte(clientCourant, carteMAJ);
+  }
+}
+
+async function archiverEtRenouveler() {
+  // Archiver la carte courante
+  await db.from('cartes').update({ statut: 'archivee' }).eq('id', carteCourante.id);
+
+  // Créer la nouvelle carte
+  const prochainNum = carteCourante.numero_carte + 1;
+  const nouvelleCarte = await creerNouvelleCarte(clientCourant.id, prochainNum);
+  nouvelleCarteApresArchive = nouvelleCarte;
+
+  // Rafraîchir la liste en arrière-plan
+  chargerClients();
+
+  // Afficher la modale de félicitation
+  const modalComplete = new bootstrap.Modal(document.getElementById('modal-complete'));
+  modalComplete.show();
+
+  // Quand la modale se ferme → afficher la nouvelle carte
+  document.getElementById('modal-complete').addEventListener('hidden.bs.modal', () => {
+    if (nouvelleCarteApresArchive) {
+      afficherVueCarte(clientCourant, nouvelleCarteApresArchive);
+      nouvelleCarteApresArchive = null;
+    }
+  }, { once: true });
+}
+
+// ================================================================
+//  HISTORIQUE
+// ================================================================
+async function allerHistorique() {
+  const el = document.getElementById('contenu-historique');
+  el.innerHTML = '<div class="chargement">Chargement…</div>';
+  afficherVue('historique');
+
+  const { data: cartes, error } = await db
+    .from('cartes')
+    .select('*, seances(*)')
+    .eq('client_id', clientCourant.id)
+    .eq('statut', 'archivee')
+    .order('numero_carte', { ascending: false });
+
+  if (error) { el.innerHTML = '<div class="chargement">Erreur de chargement</div>'; return; }
+
+  if (!cartes?.length) {
+    el.innerHTML = `
+      <div class="etat-vide">
+        <div class="etat-vide-icone">📋</div>
+        <div class="etat-vide-texte">Aucune carte archivée</div>
+        <div class="etat-vide-sous">L'historique apparaîtra ici dès que la première carte sera complétée</div>
+      </div>`;
+    return;
+  }
+
+  el.innerHTML = cartes.map((carte, idx) => {
+    const seances = (carte.seances || []).sort((a, b) => a.numero_seance - b.numero_seance);
+    const datesRenseignees = seances.filter(s => s.date_seance).map(s => s.date_seance).sort();
+    const dateDebut = datesRenseignees.length ? formaterDate(datesRenseignees[0]) : '—';
+    const dateFin   = datesRenseignees.length ? formaterDate(datesRenseignees[datesRenseignees.length - 1]) : '—';
+
+    const col1 = seances.slice(0, 10);
+    const col2 = seances.slice(10, 20);
+
+    const rendreSeanceArchivee = s => `
+      <div class="seance-ligne">
+        <div class="seance-case cochee inactive">✓</div>
+        <span class="seance-num">Séance ${s.numero_seance}</span>
+        <span class="seance-date-lbl">Date :</span>
+        <span class="seance-date-val">${s.date_seance ? formaterDate(s.date_seance) : ''}</span>
+      </div>`;
+
+    return `
+      ${idx > 0 ? '<div class="separateur-histo">— CARTE PRÉCÉDENTE —</div>' : ''}
+      <div class="carte mb-4">
+        <div class="carte-entete">
+          <div class="carte-entete-titre">Salon de Coiffure Darou Salam</div>
+          <div class="carte-entete-adresse">8 POINT E — RUE DE DIOURBEL</div>
+        </div>
+        <div class="carte-badge archivee">
+          CARTE N°${carte.numero_carte} — ARCHIVÉE ✓ &nbsp;|&nbsp; ${dateDebut} → ${dateFin}
+        </div>
+        <div class="carte-corps">
+          <div class="carte-client-ligne">
+            <div class="carte-champ">
+              <span class="carte-champ-label">NOM</span>
+              <div class="carte-champ-val">${txt(clientCourant.nom)}</div>
+            </div>
+            <div class="carte-champ">
+              <span class="carte-champ-label">TÉL</span>
+              <div class="carte-champ-val">${txt(clientCourant.telephone)}</div>
+            </div>
+          </div>
+          <div class="seances-titre">SUIVI DES SÉANCES</div>
+          <div class="seances-colonnes">
+            <div class="seances-col">${col1.map(rendreSeanceArchivee).join('')}</div>
+            <div class="seances-col">${col2.map(rendreSeanceArchivee).join('')}</div>
+          </div>
+        </div>
+        <div class="carte-pied">
+          <span class="carte-pied-label">RÉSERVATIONS</span>
+          <span class="carte-pied-tel">&#128222;&nbsp; 77 249 37 23</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ================================================================
+//  NAVIGATION
+// ================================================================
+function allerAccueil() {
+  chargerClients();
+  afficherVue('accueil');
+}
+
+function retourVersCarte() {
+  afficherVue('carte');
+}
+
+function afficherVue(nom) {
+  document.querySelectorAll('.vue').forEach(v => v.classList.remove('active'));
+  document.getElementById('vue-' + nom).classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+// ================================================================
+//  UTILITAIRES
+// ================================================================
+function dateISO() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function formaterDate(d) {
+  if (!d) return '';
+  const [y, m, j] = d.split('-');
+  return j + '/' + m + '/' + y;
+}
+
+function txt(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+let toastTimer = null;
+function afficherToast(msg, type = 'success') {
+  const zone = document.getElementById('toast-zone');
+  zone.innerHTML = `<div class="toast-bulle ${type}">${txt(msg)}</div>`;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { zone.innerHTML = ''; }, 3200);
+}
+</script>
+</body>
+</html>
