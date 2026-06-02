@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Salon Darou Salam — Abonnements</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
     :root {
@@ -510,20 +509,39 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 // ================================================================
-//  CONFIG SUPABASE
+//  API REST SUPABASE (fetch direct, sans SDK)
 // ================================================================
-const { createClient } = supabase;
-const db = createClient(
-  'https://rgvsgfheqelbwqttqgsl.supabase.co',
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJndnNnZmhlcWVsYndxdHRxZ3NsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzOTkxMDgsImV4cCI6MjA5NTk3NTEwOH0.GZJHoMTHjSmly3t-4R4hdAkroMdLlHg4doJSlJEbFTA'
-);
+const BASE = 'https://rgvsgfheqelbwqttqgsl.supabase.co/rest/v1';
+const KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJndnNnZmhlcWVsYndxdHRxZ3NsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAzOTkxMDgsImV4cCI6MjA5NTk3NTEwOH0.GZJHoMTHjSmly3t-4R4hdAkroMdLlHg4doJSlJEbFTA';
+
+const H = { 'apikey': KEY, 'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json' };
+
+async function dbGet(path) {
+  const r = await fetch(BASE + path, { headers: H });
+  if (!r.ok) throw new Error(r.status + ': ' + await r.text());
+  return r.json();
+}
+async function dbPost(path, data) {
+  const r = await fetch(BASE + path, {
+    method: 'POST', headers: { ...H, 'Prefer': 'return=representation' }, body: JSON.stringify(data)
+  });
+  if (!r.ok) throw new Error(r.status + ': ' + await r.text());
+  return r.json();
+}
+async function dbPatch(path, data) {
+  const r = await fetch(BASE + path, {
+    method: 'PATCH', headers: { ...H, 'Prefer': 'return=representation' }, body: JSON.stringify(data)
+  });
+  if (!r.ok) throw new Error(r.status + ': ' + await r.text());
+  return r.json();
+}
 
 // ================================================================
 //  ÉTAT
 // ================================================================
 let clientCourant   = null;
 let carteCourante   = null;
-let seanceEnAttente = null;   // { id, numero }
+let seanceEnAttente = null;
 let tousLesClients  = [];
 let nouvelleCarteApresArchive = null;
 
@@ -536,20 +554,15 @@ document.addEventListener('DOMContentLoaded', chargerClients);
 //  ACCUEIL — CHARGEMENT & RECHERCHE
 // ================================================================
 async function chargerClients() {
-  const { data, error } = await db
-    .from('clients')
-    .select('id, nom, telephone, cartes(id, statut, seances(effectuee))')
-    .order('nom');
-
-  if (error) {
-    afficherToast('Impossible de se connecter à la base de données', 'danger');
+  try {
+    const data = await dbGet('/clients?select=id,nom,telephone,cartes(id,statut,seances(effectuee))&order=nom.asc');
+    tousLesClients = data || [];
+    afficherListeClients(tousLesClients);
+  } catch (e) {
+    afficherToast('Erreur de connexion : ' + e.message, 'danger');
     document.getElementById('liste-clients').innerHTML =
-      '<div class="chargement">Erreur de connexion — vérifiez votre connexion internet.</div>';
-    return;
+      '<div class="chargement">Erreur de connexion.</div>';
   }
-
-  tousLesClients = data || [];
-  afficherListeClients(tousLesClients);
 }
 
 function afficherListeClients(clients) {
@@ -620,46 +633,42 @@ async function creerClient() {
   const tel = document.getElementById('inp-tel').value.trim();
   if (!nom || !tel) { afficherToast('Veuillez renseigner le nom et le téléphone', 'warning'); return; }
 
-  const { data: client, error } = await db
-    .from('clients')
-    .insert({ nom, telephone: tel })
-    .select().single();
+  try {
+    const result = await dbPost('/clients', { nom, telephone: tel });
+    const client = Array.isArray(result) ? result[0] : result;
 
-  if (error) { afficherToast('Erreur lors de la création du client', 'danger'); return; }
+    const carte = await creerNouvelleCarte(client.id, 1);
+    if (!carte) return;
 
-  const carte = await creerNouvelleCarte(client.id, 1);
-  if (!carte) return;
-
-  bootstrap.Modal.getInstance(document.getElementById('modal-nouveau-client')).hide();
-  afficherToast('Carte créée pour ' + nom, 'success');
-
-  chargerClients();          // rafraîchissement en arrière-plan
-  clientCourant = client;
-  afficherVueCarte(client, carte);
+    bootstrap.Modal.getInstance(document.getElementById('modal-nouveau-client')).hide();
+    afficherToast('Carte créée pour ' + nom, 'success');
+    chargerClients();
+    clientCourant = client;
+    afficherVueCarte(client, carte);
+  } catch (e) {
+    afficherToast('Erreur : ' + e.message, 'danger');
+  }
 }
 
 // ================================================================
 //  CRÉATION D'UNE CARTE (+ 20 séances vierges)
 // ================================================================
 async function creerNouvelleCarte(clientId, numero) {
-  const { data: carte, error } = await db
-    .from('cartes')
-    .insert({ client_id: clientId, numero_carte: numero, date_creation: dateISO(), statut: 'active' })
-    .select().single();
+  try {
+    const carteRes = await dbPost('/cartes', {
+      client_id: clientId, numero_carte: numero, date_creation: dateISO(), statut: 'active'
+    });
+    const carte = Array.isArray(carteRes) ? carteRes[0] : carteRes;
 
-  if (error) { afficherToast('Erreur lors de la création de la carte', 'danger'); return null; }
-
-  const seances = Array.from({ length: 20 }, (_, i) => ({
-    carte_id: carte.id,
-    numero_seance: i + 1,
-    effectuee: false,
-    date_seance: null
-  }));
-
-  const { data: seancesData, error: errS } = await db.from('seances').insert(seances).select();
-  if (errS) { afficherToast('Erreur lors de l\'initialisation des séances', 'danger'); return null; }
-
-  return { ...carte, seances: seancesData };
+    const seances = Array.from({ length: 20 }, (_, i) => ({
+      carte_id: carte.id, numero_seance: i + 1, effectuee: false, date_seance: null
+    }));
+    const seancesData = await dbPost('/seances', seances);
+    return { ...carte, seances: seancesData };
+  } catch (e) {
+    afficherToast('Erreur création carte : ' + e.message, 'danger');
+    return null;
+  }
 }
 
 // ================================================================
@@ -667,21 +676,15 @@ async function creerNouvelleCarte(clientId, numero) {
 // ================================================================
 async function ouvrirCarte(client) {
   clientCourant = client;
-
-  const { data: cartes, error } = await db
-    .from('cartes')
-    .select('*, seances(*)')
-    .eq('client_id', client.id)
-    .eq('statut', 'active')
-    .order('numero_carte', { ascending: false })
-    .limit(1);
-
-  if (error || !cartes?.length) {
-    afficherToast('Aucune carte active trouvée pour ce client', 'warning');
-    return;
+  try {
+    const cartes = await dbGet(
+      '/cartes?select=*,seances(*)&client_id=eq.' + client.id + '&statut=eq.active&order=numero_carte.desc&limit=1'
+    );
+    if (!cartes?.length) { afficherToast('Aucune carte active trouvée', 'warning'); return; }
+    afficherVueCarte(client, cartes[0]);
+  } catch (e) {
+    afficherToast('Erreur : ' + e.message, 'danger');
   }
-
-  afficherVueCarte(client, cartes[0]);
 }
 
 // ================================================================
@@ -747,41 +750,27 @@ async function validerSeance() {
   const date = document.getElementById('inp-date-seance').value;
   if (!date) { afficherToast('Veuillez sélectionner une date', 'warning'); return; }
 
-  const { error } = await db
-    .from('seances')
-    .update({ effectuee: true, date_seance: date })
-    .eq('id', seanceEnAttente.id);
+  try {
+    await dbPatch('/seances?id=eq.' + seanceEnAttente.id, { effectuee: true, date_seance: date });
+    bootstrap.Modal.getInstance(document.getElementById('modal-seance')).hide();
 
-  if (error) { afficherToast('Erreur lors de l\'enregistrement', 'danger'); return; }
+    const seances = await dbGet('/seances?carte_id=eq.' + carteCourante.id + '&select=effectuee');
+    const nbFaites = (seances || []).filter(s => s.effectuee).length;
 
-  bootstrap.Modal.getInstance(document.getElementById('modal-seance')).hide();
-
-  // Vérifier si toutes les séances sont faites
-  const { data: seances } = await db
-    .from('seances')
-    .select('effectuee')
-    .eq('carte_id', carteCourante.id);
-
-  const nbFaites = (seances || []).filter(s => s.effectuee).length;
-
-  if (nbFaites >= 20) {
-    await archiverEtRenouveler();
-  } else {
-    // Recharger la carte
-    const { data: carteMAJ } = await db
-      .from('cartes')
-      .select('*, seances(*)')
-      .eq('id', carteCourante.id)
-      .single();
-    if (carteMAJ) afficherVueCarte(clientCourant, carteMAJ);
+    if (nbFaites >= 20) {
+      await archiverEtRenouveler();
+    } else {
+      const cartes = await dbGet('/cartes?select=*,seances(*)&id=eq.' + carteCourante.id);
+      if (cartes?.[0]) afficherVueCarte(clientCourant, cartes[0]);
+    }
+  } catch (e) {
+    afficherToast('Erreur : ' + e.message, 'danger');
   }
 }
 
 async function archiverEtRenouveler() {
-  // Archiver la carte courante
-  await db.from('cartes').update({ statut: 'archivee' }).eq('id', carteCourante.id);
+  await dbPatch('/cartes?id=eq.' + carteCourante.id, { statut: 'archivee' });
 
-  // Créer la nouvelle carte
   const prochainNum = carteCourante.numero_carte + 1;
   const nouvelleCarte = await creerNouvelleCarte(clientCourant.id, prochainNum);
   nouvelleCarteApresArchive = nouvelleCarte;
@@ -810,14 +799,14 @@ async function allerHistorique() {
   el.innerHTML = '<div class="chargement">Chargement…</div>';
   afficherVue('historique');
 
-  const { data: cartes, error } = await db
-    .from('cartes')
-    .select('*, seances(*)')
-    .eq('client_id', clientCourant.id)
-    .eq('statut', 'archivee')
-    .order('numero_carte', { ascending: false });
-
-  if (error) { el.innerHTML = '<div class="chargement">Erreur de chargement</div>'; return; }
+  let cartes;
+  try {
+    cartes = await dbGet(
+      '/cartes?select=*,seances(*)&client_id=eq.' + clientCourant.id + '&statut=eq.archivee&order=numero_carte.desc'
+    );
+  } catch (e) {
+    el.innerHTML = '<div class="chargement">Erreur de chargement</div>'; return;
+  }
 
   if (!cartes?.length) {
     el.innerHTML = `
